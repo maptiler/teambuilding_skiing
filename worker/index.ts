@@ -21,7 +21,9 @@ app.use('*', async (c, next) => {
   c.header('cache-control', 'no-store');
 });
 app.onError((err, c) => {
-  console.error(err);
+  // Workers Logs shows only the stack of a logged Error, so the message (and a D1 error's cause) go first as text.
+  const cause = err.cause instanceof Error ? ` (cause: ${err.cause.message})` : '';
+  console.error(`${c.req.method} ${new URL(c.req.url).pathname}: ${err.name}: ${err.message}${cause}`, err.stack);
   return c.json({ error: 'internal error' }, 500);
 });
 
