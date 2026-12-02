@@ -47,9 +47,10 @@
 
   "observability": { "enabled": true },
 
-  // `wrangler preview` (.github/workflows/preview.yml, every branch but main) needs this block. Previews do not inherit
-  // vars or bindings: the same non-secret vars, and their own D1 database (never the production one; no R2, backups run
-  // only from the cron). preview.yml migrates that database: keep its name and id there in sync with this block.
+  // Cloudflare Workers Builds runs `wrangler preview` for every branch but main, which needs this block. Previews do not
+  // inherit vars or bindings: the same non-secret vars, and their own D1 database (never the production one; no R2,
+  // backups run only from the cron). .github/workflows/preview.yml migrates that database: keep its name and id there in
+  // sync with this block.
   // MANAGER_EMAILS is never written here (public repo): it is a secret.
   "previews": {
     "d1_databases": [

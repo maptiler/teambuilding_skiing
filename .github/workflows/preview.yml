@@ -1,29 +1,25 @@
-name: Preview
-# A Preview of the Worker for every branch except main (main goes to production through deploy.yml).
+name: Preview migrations
+# Applies the D1 migrations to the preview database for every branch except main (main migrates production through
+# deploy.yml). The Previews themselves are deployed by Cloudflare Workers Builds.
 on:
   push:
     branches-ignore: [main]
+    paths: ['migrations/**', '.github/workflows/preview.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: preview-${{ github.ref }}
-  cancel-in-progress: true
+  group: preview-migrations
+  cancel-in-progress: false
 
 jobs:
-  preview:
+  migrate:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: npm run check
-        env:
-          VITE_MAPTILER_KEY: ${{ vars.VITE_MAPTILER_KEY }}
       # `d1 migrations apply` only sees the top-level d1_databases, so the preview database (previews.d1_databases in
       # wrangler.jsonc; keep the two in sync) gets a config of its own.
       - name: Config for the preview database
@@ -42,10 +38,3 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: d1 migrations apply teambuilding-skiing-preview --remote -c wrangler.preview-migrations.json
-      # The Preview is named after the checked-out branch.
-      - name: Upload the Preview
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: preview
