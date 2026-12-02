@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "holiday-planner",
+  "name": "teambuilding-skiing",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-20",
   "compatibility_flags": ["nodejs_compat"],
@@ -22,8 +22,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "holiday-planner",
-      "database_id": "00000000-0000-0000-0000-000000000000", // replace after `wrangler d1 create holiday-planner`
+      "database_name": "teambuilding-skiing",
+      "database_id": "6c493ac7-db0a-4d2a-9f13-cd90a85f4b8c", // replace after `wrangler d1 create holiday-planner`
       "migrations_dir": "migrations"
     }
   ],
