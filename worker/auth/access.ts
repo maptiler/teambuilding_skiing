@@ -25,7 +25,14 @@ export async function verifyAccessJwt(token: string | undefined, teamDomain: str
   const issuer = accessIssuer(teamDomain);
   let jwks = jwksCache.get(issuer);
   if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
+    // A team domain that is no host name (blank, quoted, a placeholder) would throw here and answer 500 with a bare
+    // stack; refuse everyone instead and say which secret is wrong (not its value).
+    const base = URL.parse(issuer);
+    if (!base?.hostname || base.pathname !== '/' || base.search || base.hash) {
+      console.error('AUTH_MODE=access: the ACCESS_TEAM_DOMAIN secret is not a host name like <team>.cloudflareaccess.com');
+      return null;
+    }
+    jwks = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', base));
     jwksCache.set(issuer, jwks);
   }
   try {

@@ -91,6 +91,16 @@ describe('Cloudflare Access sign-in (AUTH_MODE=access)', () => {
     expect((await me(jwt, { ACCESS_TEAM_DOMAIN: undefined })).status).toBe(401);
   });
 
+  it('refuses everyone (401, not 500) while the team domain is no host name, and says which secret', async () => {
+    const jwt = await token();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const bad of ['   ', '"example-team.cloudflareaccess.com"', '<REPLACE_ME>', 'https://']) {
+      expect((await me(jwt, { ACCESS_TEAM_DOMAIN: bad })).status).toBe(401);
+    }
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('ACCESS_TEAM_DOMAIN'));
+    log.mockRestore();
+  });
+
   it('accepts the team domain written as a URL', async () => {
     expect(accessIssuer(`https://${TEAM}/`)).toBe(ISSUER);
     expect(accessIssuer(` ${TEAM} `)).toBe(ISSUER);
