@@ -29,7 +29,7 @@
   ],
 
   // Weekly JSON snapshot of the database into a private R2 bucket (never into GitHub: the repo is public).
-  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "holiday-planner-backups" }],
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "teambuilding-skiing-backups" }],
   // Weekly backup (Monday 03:00 UTC) and "Update my Excel" every hour (does nothing until its secrets are set).
   // Keep in sync with BACKUP_CRON / EXCEL_CRON in worker/index.ts (test/config.test.ts checks).
   "triggers": { "crons": ["0 3 * * 1", "0 * * * *"] },
