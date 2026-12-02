@@ -1,0 +1,51 @@
+name: Preview
+# A Preview of the Worker for every branch except main (main goes to production through deploy.yml): checks, applies
+# the D1 migrations to the preview database (previews.d1_databases in wrangler.jsonc, never the production one), then
+# uploads the Preview named after the branch.
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run check
+        env:
+          VITE_MAPTILER_KEY: ${{ vars.VITE_MAPTILER_KEY }}
+      # `wrangler d1 migrations apply` only looks at the top-level d1_databases, so it gets a config of its own with the
+      # preview database taken from the built config (plain JSON, keeps the previews block).
+      - name: Config for the preview database
+        run: |
+          node -e '
+          const fs = require("fs");
+          const built = JSON.parse(fs.readFileSync("dist/teambuilding_skiing/wrangler.json", "utf8"));
+          const db = built.previews?.d1_databases?.find((d) => d.binding === "DB");
+          if (!db?.database_id) { console.error("previews.d1_databases in wrangler.jsonc has no DB binding with a database_id"); process.exit(1); }
+          fs.writeFileSync("wrangler.preview-migrations.json", JSON.stringify({
+            name: built.name, compatibility_date: built.compatibility_date,
+            d1_databases: [{ binding: "DB", database_name: db.database_name, database_id: db.database_id, migrations_dir: "migrations" }],
+          }, null, 2));
+          console.log("preview database:", db.database_name);
+          '
+      - name: Apply D1 migrations to the preview database
+        run: npx wrangler d1 migrations apply "$(node -p 'require("./wrangler.preview-migrations.json").d1_databases[0].database_name')" --remote -c wrangler.preview-migrations.json
+      - name: Upload the Preview
+        run: npx wrangler preview --name "$BRANCH" --message "${GITHUB_SHA::7}"
