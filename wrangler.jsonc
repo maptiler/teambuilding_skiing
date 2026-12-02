@@ -45,5 +45,17 @@
     "PUBLIC_BASE_URL": "https://skiing.maptiler.dev"
   },
 
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+
+  // Cloudflare Workers Builds runs `wrangler preview` for non-production branches, which needs this block. Previews do
+  // not inherit vars or bindings: the same non-secret vars, and deliberately no D1 or R2 binding, so a preview never
+  // touches the production data. MANAGER_EMAILS is never written here (public repo): it is a secret.
+  "previews": {
+    "vars": {
+      "AUTH_MODE": "access",
+      "ALLOWED_EMAIL_DOMAIN": "maptiler.com",
+      "PUBLIC_BASE_URL": "https://skiing.maptiler.dev"
+    },
+    "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": true } }
+  }
 }
