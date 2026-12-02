@@ -7,6 +7,7 @@ import { excelConfig, excelStatus, HISTORY_FOLDER, syncExcel } from '../worker/s
 import { GOOGLE_SCOPES, serviceAccountJwt } from '../worker/services/google';
 import { ensureTrip } from '../worker/services/trip';
 import { buildWorkbook, loadWorkbookData, TAB_TITLES, workbookHash } from '../worker/services/workbook';
+import type { ExcelCheck } from '../shared/types';
 import { call } from './helpers';
 
 // Made-up IDs and a key generated here: nothing real is involved.
@@ -33,7 +34,7 @@ const withSecrets = () => ({ ...env, GOOGLE_SHEET_ID: SHEET, GOOGLE_DRIVE_FOLDER
 const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 /** A small stand-in for Google: token endpoint, Sheets and Drive, remembering what was done. */
-function fakeGoogle(o: { tabs?: string[]; files?: { id: string; parent: string; name: string; createdTime: string; folder?: boolean }[]; failOn?: string } = {}) {
+function fakeGoogle(o: { tabs?: string[]; files?: { id: string; parent: string; name: string; createdTime: string; folder?: boolean }[]; failOn?: string; failStatus?: number; failBody?: unknown } = {}) {
   const state = {
     tabs: o.tabs ?? ['Sheet1'],
     files: o.files ?? [],
@@ -49,7 +50,9 @@ function fakeGoogle(o: { tabs?: string[]; files?: { id: string; parent: string; 
     const body = req.method === 'GET' ? null : await req.text();
     const label = `${req.method} ${url.host}${url.pathname}`;
     state.calls.push(label);
-    if (o.failOn && label.includes(o.failOn)) return new Response('boom', { status: 500 });
+    if (o.failOn && label.includes(o.failOn)) {
+      return o.failBody === undefined ? new Response('boom', { status: 500 }) : Response.json(o.failBody, { status: o.failStatus ?? 500 });
+    }
     if (url.href === 'https://oauth2.googleapis.com/token') {
       const assertion = new URLSearchParams(body!).get('assertion')!;
       const [h, c, s] = assertion.split('.');
@@ -69,6 +72,12 @@ function fakeGoogle(o: { tabs?: string[]; files?: { id: string; parent: string; 
     if (url.host === 'www.googleapis.com') {
       expect(url.searchParams.get('supportsAllDrives')).toBe('true');
       const q = url.searchParams.get('q') ?? '';
+      if (req.method === 'GET' && url.pathname !== '/drive/v3/files') {
+        const id = url.pathname.split('/').pop();
+        if (id === FOLDER) return Response.json({ id, name: 'Trip', mimeType: 'application/vnd.google-apps.folder', driveId: 'shared-drive', capabilities: { canAddChildren: true, canListChildren: true } });
+        if (id === SHEET) return Response.json({ id, name: 'Planner', mimeType: 'application/vnd.google-apps.spreadsheet', driveId: 'shared-drive', capabilities: { canEdit: true, canCopy: true } });
+        return Response.json({ error: { code: 404, message: `File not found: ${id}.`, errors: [{ reason: 'notFound' }] } }, { status: 404 });
+      }
       if (req.method === 'GET') {
         const parent = /'([^']+)' in parents/.exec(q)![1];
         const folders = q.includes('application/vnd.google-apps.folder');
@@ -267,5 +276,67 @@ describe('syncing the sheet', () => {
     const second = await press();
     expect(second.status).toBe(429);
     expect(await second.json()).toEqual({ error: 'excel_busy' });
+  });
+
+  it('keeps Google\'s reason with the failure, e.g. the Drive API not being enabled', async () => {
+    await env.DB.prepare('UPDATE excel_sync SET last_attempt_at = NULL').run();
+    await call('/me/participant', { as: 'echo.example@maptiler.com', method: 'PATCH', body: { gearNote: 'boots' } });
+    fakeGoogle({ failOn: 'GET www.googleapis.com/drive/v3/files', failStatus: 403, failBody: DRIVE_DISABLED });
+    expect(await syncExcel(withSecrets(), db, at(100))).toBe('failed');
+    expect((await excelStatus(withSecrets(), db)).lastError).toBe(
+      'Google listing files failed (403): accessNotConfigured: Google Drive API has not been used in project 123 before or it is disabled.',
+    );
+  });
+});
+
+const DRIVE_DISABLED = {
+  error: { code: 403, message: 'Google Drive API has not been used in project 123 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }], status: 'PERMISSION_DENIED' },
+};
+
+describe('the set-up check', () => {
+  const check = (e: object, as = M) => app.request(`http://localhost${API_BASE_PATH}/manager/excel/check`, { headers: { cookie: `hp_dev_email=${as}` } }, e);
+
+  it('names the missing secrets and calls nothing; never shows a secret\'s value; managers only', async () => {
+    const google = fakeGoogle();
+    const res = await check({ ...withSecrets(), GOOGLE_DRIVE_FOLDER_ID: undefined, GOOGLE_SERVICE_ACCOUNT_KEY: '{"client_email":"x"}' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      secrets: { GOOGLE_SHEET_ID: true, GOOGLE_DRIVE_FOLDER_ID: false, GOOGLE_SERVICE_ACCOUNT_KEY: 'invalid' },
+      serviceAccount: null, sheetId: null, folderId: null, steps: [],
+    });
+    expect(google.calls).toEqual([]);
+    const ok = await (await check(withSecrets())).text();
+    expect(ok).not.toContain('PRIVATE KEY');
+    expect(ok).not.toContain('test-token');
+    expect((await check(withSecrets(), 'echo.example@maptiler.com')).status).toBe(403);
+  });
+
+  it('runs each Google call the sync needs and writes nothing', async () => {
+    const google = fakeGoogle({ tabs: ['Sheet1', 'Attendees'] });
+    const body = (await (await check(withSecrets())).json()) as ExcelCheck;
+    expect(body).toMatchObject({ serviceAccount: SA_EMAIL, sheetId: SHEET, folderId: FOLDER });
+    expect(body.steps).toEqual([
+      { step: 'sign-in', ok: true, detail: 'access token received' },
+      { step: 'trip folder', ok: true, detail: '"Trip"' },
+      { step: 'list trip folder', ok: true, detail: '0 item(s)' },
+      { step: 'sheet', ok: true, detail: '"Planner"' },
+      { step: 'sheet tabs', ok: true, detail: 'Sheet1, Attendees' },
+    ]);
+    expect(google.calls.every((c) => c.startsWith('GET ') || c === 'POST oauth2.googleapis.com/token')).toBe(true);
+  });
+
+  it('shows Google\'s reason for a failing call and goes on with the others', async () => {
+    fakeGoogle({ failOn: 'GET www.googleapis.com/drive/v3/files', failStatus: 403, failBody: DRIVE_DISABLED });
+    const body = (await (await check(withSecrets())).json()) as ExcelCheck;
+    expect(body.steps.map((s) => [s.step, s.ok])).toEqual([
+      ['sign-in', true], ['trip folder', false], ['list trip folder', false], ['sheet', false], ['sheet tabs', true],
+    ]);
+    expect(body.steps[2]!.detail).toBe('Google listing files failed (403): accessNotConfigured: Google Drive API has not been used in project 123 before or it is disabled.');
+  });
+
+  it('stops after a failed sign-in, with the token endpoint\'s reason', async () => {
+    fakeGoogle({ failOn: 'oauth2.googleapis.com/token', failStatus: 400, failBody: { error: 'invalid_grant', error_description: 'Invalid JWT Signature.' } });
+    const body = (await (await check(withSecrets())).json()) as ExcelCheck;
+    expect(body.steps).toEqual([{ step: 'sign-in', ok: false, detail: 'Google sign-in failed (400): invalid_grant: Invalid JWT Signature.' }]);
   });
 });

@@ -3,10 +3,12 @@
 // "version history" folder inside the trip's Drive folder, and copies older than 48 hours are removed (to the trash).
 // Without all three secrets nothing runs and the button is shown disabled.
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
-import type { ExcelStatus } from '../../shared/types';
+import type { ExcelCheck, ExcelCheckStep, ExcelStatus } from '../../shared/types';
 import * as t from '../db/schema';
 import type { Bindings, Db } from '../env';
 import { FOLDER_MIME, Google, googleAccessToken, parseServiceAccountKey, type ServiceAccountKey } from './google';
+
+const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 import { ensureTrip } from './trip';
 import { buildWorkbook, loadWorkbookData, workbookHash } from './workbook';
 
@@ -102,9 +104,72 @@ export async function syncExcel(env: Bindings, db: Db, now = new Date()): Promis
     }).where(eq(t.excelSync.id, ROW_ID));
     return outcome;
   } catch (e) {
-    const message = (e instanceof Error ? e.message : String(e)).slice(0, 200);
+    const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
     console.error('excel sync', message);
     await db.update(t.excelSync).set({ lastError: message, lastCheckedAt: at }).where(eq(t.excelSync.id, ROW_ID));
     return 'failed';
   }
+}
+
+/**
+ * Read-only check of the set-up, for a manager when the sync fails: which secrets are there (never their values), the
+ * service account's email, and each Google call the sync needs, with Google's own reason when one fails. Writes nothing.
+ */
+export async function checkExcel(env: Pick<Bindings, (typeof EXCEL_SECRETS)[number]>): Promise<ExcelCheck> {
+  const keySet = !!env.GOOGLE_SERVICE_ACCOUNT_KEY?.trim();
+  const key = parseServiceAccountKey(env.GOOGLE_SERVICE_ACCOUNT_KEY);
+  const config = excelConfig(env);
+  const result: ExcelCheck = {
+    secrets: {
+      GOOGLE_SHEET_ID: !!env.GOOGLE_SHEET_ID?.trim(),
+      GOOGLE_DRIVE_FOLDER_ID: !!env.GOOGLE_DRIVE_FOLDER_ID?.trim(),
+      GOOGLE_SERVICE_ACCOUNT_KEY: key ? 'ok' : keySet ? 'invalid' : 'missing',
+    },
+    serviceAccount: key?.client_email ?? null,
+    sheetId: config?.sheetId ?? null,
+    folderId: config?.folderId ?? null,
+    steps: [],
+  };
+  if (!config) return result;
+  const step = async (name: string, run: () => Promise<{ ok: boolean; detail: string }>): Promise<boolean> => {
+    let s: ExcelCheckStep;
+    try {
+      s = { step: name, ...(await run()) };
+    } catch (e) {
+      s = { step: name, ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
+    result.steps.push(s);
+    return s.ok;
+  };
+  let token = '';
+  const signedIn = await step('sign-in', async () => {
+    token = await googleAccessToken(config.key);
+    return { ok: true, detail: 'access token received' };
+  });
+  if (!signedIn) return result;
+  const google = new Google(token);
+  await step('trip folder', async () => {
+    const f = await google.fileInfo(config.folderId);
+    const problems = [
+      f.mimeType !== FOLDER_MIME && `not a folder (${f.mimeType})`,
+      !f.driveId && 'not on a shared drive',
+      !f.capabilities?.canAddChildren && 'service account cannot add files (needs Content manager)',
+    ].filter(Boolean);
+    return { ok: !problems.length, detail: `"${f.name}"${problems.length ? `: ${problems.join('; ')}` : ''}` };
+  });
+  await step('list trip folder', async () => {
+    const files = await google.listFiles(config.folderId);
+    return { ok: true, detail: `${files.length} item(s)` };
+  });
+  await step('sheet', async () => {
+    const f = await google.fileInfo(config.sheetId);
+    const problems = [
+      f.mimeType !== SHEET_MIME && `not a native Google Sheet (${f.mimeType})`,
+      !f.capabilities?.canEdit && 'service account cannot edit it (needs Editor)',
+      !f.capabilities?.canCopy && 'service account cannot copy it',
+    ].filter(Boolean);
+    return { ok: !problems.length, detail: `"${f.name}"${problems.length ? `: ${problems.join('; ')}` : ''}` };
+  });
+  await step('sheet tabs', async () => ({ ok: true, detail: (await google.tabTitles(config.sheetId)).join(', ') }));
+  return result;
 }

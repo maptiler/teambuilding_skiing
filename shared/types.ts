@@ -149,6 +149,16 @@ export interface AttendeeRow {
 export interface ExcelStatus { enabled: boolean; sheetUrl: string | null; lastWrittenAt: string | null; lastCheckedAt: string | null; lastError: string | null }
 /** Result of pressing "Update my Excel": written, or nothing had changed since the last write. */
 export interface ExcelSyncResult extends ExcelStatus { outcome: 'written' | 'unchanged' }
+/** One Google call of the set-up check, with Google's reason when it failed. */
+export interface ExcelCheckStep { step: string; ok: boolean; detail: string }
+/** GET /manager/excel/check: which secrets are set (never their values) and whether each Google call works. */
+export interface ExcelCheck {
+  secrets: { GOOGLE_SHEET_ID: boolean; GOOGLE_DRIVE_FOLDER_ID: boolean; GOOGLE_SERVICE_ACCOUNT_KEY: 'ok' | 'invalid' | 'missing' };
+  serviceAccount: string | null;
+  sheetId: string | null;
+  folderId: string | null;
+  steps: ExcelCheckStep[];
+}
 
 /** A row of the Invitations page: someone on the employee list, or (onList false) someone who answered without being on it. */
 export interface EmployeeRow { email: string; firstName: string; lastName: string; nickname: string | null; active: boolean; onList: boolean; status: InviteStatus }

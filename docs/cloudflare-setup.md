@@ -102,6 +102,12 @@ in a "version history" subfolder through the Drive API, as a service account.
 Before the service account exists, a manager can see what would be written: `GET /api/manager/excel/preview` returns
 the workbook's tabs as JSON (manager only, no Google calls). The Shopping tab holds each meal's free-text shopping list.
 
+When the sync fails, a manager can open `GET /api/manager/excel/check` in the browser: it shows which of the three
+secrets are set (never their values), the service account's email, and each Google call the sync needs (sign-in, trip
+folder, listing it, the sheet, its tabs) with Google's own reason for any that fails, e.g. `accessNotConfigured` when
+the Drive API is not enabled in the service account's GCP project. It writes nothing. The sync's error message in the
+log and in the managers' status also carries Google's reason.
+
 ## 5. MapTiler key
 Create a key in MapTiler Cloud restricted to the HTTP origin `https://skiing.maptiler.dev`, and a separate key for
 `http://localhost:5173`. It is public by nature (it ships in the JS), so keep the origin restriction.

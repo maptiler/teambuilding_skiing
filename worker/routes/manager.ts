@@ -11,7 +11,7 @@ import { byMealOrder, inviteStatus, isVanDriver, isEverybodyMeal, menuNeedsSync,
 import { buildAttendees } from '../services/attendees';
 import { buildSeating, checkSeat, departureArea, seatAreas, vehicleArea, withoutSeat, type Direction } from '../services/seating';
 import { audit } from '../services/audit';
-import { excelStatus, syncExcel } from '../services/excel';
+import { checkExcel, excelStatus, syncExcel } from '../services/excel';
 import { buildWorkbook, loadWorkbookData } from '../services/workbook';
 import { buildKitchen, mealOf } from '../services/kitchen';
 import { kitchenByPerson, loadPeople } from '../services/people';
@@ -427,6 +427,12 @@ manager.get('/excel/preview', async (c) => {
   const trip = await ensureTrip(db);
   return c.json({ tabs: buildWorkbook(await loadWorkbookData(db, trip.id)) });
 });
+
+/**
+ * Set-up check for "Update my Excel" when the sync fails: which secrets are set (not their values), the service
+ * account's email, and each Google call the sync needs with Google's reason. Read-only.
+ */
+manager.get('/excel/check', async (c) => c.json(await checkExcel(c.env)));
 
 /** The manager's "Update my Excel" button: writes the sheet now if the data changed (at most once a minute). */
 manager.post('/excel/sync', async (c) => {

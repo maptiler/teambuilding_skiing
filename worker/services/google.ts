@@ -23,10 +23,31 @@ export function parseServiceAccountKey(json: string | undefined): ServiceAccount
   }
 }
 
-/** Google API failure; the message never holds the key or the token. */
+/** Google API failure; the message never holds the key or the token, only Google's own reason when it sent one. */
 export class GoogleError extends Error {
-  constructor(public status: number, what: string) {
-    super(`Google ${what} failed (${status})`);
+  constructor(public status: number, what: string, public reason = '') {
+    super(`Google ${what} failed (${status})${reason ? `: ${reason}` : ''}`);
+  }
+}
+
+/**
+ * Google's reason for a failed call, e.g. "accessNotConfigured: Google Drive API has not been used in project … or it
+ * is disabled". APIs answer `{ error: { errors: [{ reason }], status, message } }`, the token endpoint
+ * `{ error, error_description }`. Empty when the body is not JSON.
+ */
+export async function googleReason(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: unknown; error_description?: unknown };
+    const e = body?.error;
+    let parts: unknown[];
+    if (typeof e === 'string') parts = [e, body.error_description];
+    else {
+      const err = (e ?? {}) as { errors?: { reason?: unknown }[]; status?: unknown; message?: unknown };
+      parts = [err.errors?.[0]?.reason ?? err.status, err.message];
+    }
+    return parts.filter((x) => typeof x === 'string' && x).join(': ').replace(/\s+/g, ' ').slice(0, 300);
+  } catch {
+    return '';
   }
 }
 
@@ -61,10 +82,15 @@ export async function googleAccessToken(key: ServiceAccountKey, scopes = GOOGLE_
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: await serviceAccountJwt(key, scopes, now) }),
   });
-  if (!res.ok) throw new GoogleError(res.status, 'sign-in');
+  if (!res.ok) throw new GoogleError(res.status, 'sign-in', await googleReason(res));
   const body = (await res.json()) as { access_token?: string };
   if (!body.access_token) throw new GoogleError(res.status, 'sign-in');
   return body.access_token;
+}
+
+export interface DriveFileInfo {
+  id: string; name: string; mimeType: string; driveId?: string;
+  capabilities?: { canEdit?: boolean; canCopy?: boolean; canAddChildren?: boolean; canListChildren?: boolean };
 }
 
 /** Thin JSON client for the calls below. Shared drives need supportsAllDrives on every Drive call. */
@@ -77,7 +103,7 @@ export class Google {
       headers: { authorization: `Bearer ${this.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!res.ok) throw new GoogleError(res.status, what);
+    if (!res.ok) throw new GoogleError(res.status, what, await googleReason(res));
     return (res.status === 204 ? {} : await res.json()) as T;
   }
 
@@ -108,6 +134,12 @@ export class Google {
     const params = new URLSearchParams({ q, fields: 'files(id,name,createdTime)', pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', corpora: 'allDrives' });
     const r = await this.call<{ files?: { id: string; name: string; createdTime: string }[] }>('listing files', 'GET', `${DRIVE}?${params}`);
     return r.files ?? [];
+  }
+
+  /** A file's or folder's name, type, shared drive and what the service account may do with it. */
+  async fileInfo(fileId: string): Promise<DriveFileInfo> {
+    const fields = 'id,name,mimeType,driveId,capabilities(canEdit,canCopy,canAddChildren,canListChildren)';
+    return this.call<DriveFileInfo>('reading file info', 'GET', `${DRIVE}/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=${fields}`);
   }
 
   async createFolder(parentId: string, name: string): Promise<string> {
