@@ -1,4 +1,4 @@
-name: Preview migrations
+name: Preview migrations T
 # Applies the D1 migrations to the preview database for every branch except main (main migrates production through
 # deploy.yml). The Previews themselves are deployed by Cloudflare Workers Builds.
 on:
