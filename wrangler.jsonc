@@ -48,9 +48,19 @@
   "observability": { "enabled": true },
 
   // Cloudflare Workers Builds runs `wrangler preview` for non-production branches, which needs this block. Previews do
-  // not inherit vars or bindings: the same non-secret vars, and deliberately no D1 or R2 binding, so a preview never
-  // touches the production data. MANAGER_EMAILS is never written here (public repo): it is a secret.
+  // not inherit vars or bindings: the same non-secret vars, and their own D1 database (never the production one; no R2,
+  // backups run only from the cron). Without a database_id Wrangler creates it by name on the first preview deploy;
+  // migrations are applied by hand: `npx wrangler d1 migrations apply teambuilding-skiing-preview --remote`.
+  // MANAGER_EMAILS is never written here (public repo): it is a secret.
   "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_id": "ccd4b981-28d9-4c37-aa88-b85df99f0568",
+        "database_name": "teambuilding-skiing-preview",
+        "migrations_dir": "migrations"
+      }
+    ],
     "vars": {
       "AUTH_MODE": "access",
       "ALLOWED_EMAIL_DOMAIN": "maptiler.com",
