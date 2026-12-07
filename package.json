@@ -15,8 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "wrangler d1 migrations apply holiday-planner --local",
-    "db:migrate:remote": "wrangler d1 migrations apply holiday-planner --remote",
+    "db:migrate:local": "wrangler d1 migrations apply teambuilding-skiing --local",
+    "db:migrate:remote": "wrangler d1 migrations apply teambuilding-skiing --remote",
     "cf-typegen": "wrangler types worker/worker-configuration.d.ts --env-file=/dev/null",
     "deploy": "npm run build && wrangler deploy",
     "check": "npm run typecheck && npm test && npm run build"

@@ -13,7 +13,7 @@ it('weekly backup writes every table to the private R2 bucket', async () => {
   const obj = await env.BACKUPS.get(key);
   const body = (await obj!.json()) as { tables: Record<string, unknown[]> };
   expect(Object.keys(body.tables)).toContain('participants');
-  expect(body.tables.rooms!.length).toBe(13);
+  expect(body.tables.rooms!.length).toBe(14);
 });
 
 it('backs up every table: each one in worker/db/schema.ts and in the migrated database', async () => {

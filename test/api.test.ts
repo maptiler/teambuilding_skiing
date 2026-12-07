@@ -35,7 +35,7 @@ describe('auth', () => {
 describe('trip template', () => {
   it('creates the trip with rooms, meals and vans on first use', async () => {
     const { json } = await call('/trip', { as: ATTENDEE });
-    expect(json.rooms.length).toBe(13);
+    expect(json.rooms.length).toBe(14);
     expect(json.meals.length).toBe(10);
     // Three rented vans from Brno: the cargo van (2 + 3 seats) and two passenger vans (2 + 3 + 3).
     expect(json.vehicles.filter((v: { kind: string }) => v.kind !== 'car').map((v: { kind: string; seats: number }) => [v.kind, v.seats]))

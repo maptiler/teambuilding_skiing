@@ -11,7 +11,7 @@ it('two first requests at once create the trip exactly once', async () => {
   expect(await count('trips')).toBe(1);
   expect(await count('meal_ingredients')).toBe(90);
   expect(await count('shopping_extras')).toBe(11);
-  expect(await count('rooms')).toBe(13);
+  expect(await count('rooms')).toBe(14);
 });
 
 it('a trip created on deploy day stays closed: registration opens on its own only on the template date', async () => {
