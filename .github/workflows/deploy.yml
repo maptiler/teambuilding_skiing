@@ -23,6 +23,36 @@ jobs:
       - run: npm run check
         env:
           VITE_MAPTILER_KEY: ${{ vars.VITE_MAPTILER_KEY }}
+      # Stop before touching production if the organiser list is not a Worker Secret. `secret list` prints names and
+      # types only, never values. Plain-text (Text) variables are not listed, so a MANAGER_EMAILS added as Text fails
+      # here too.
+      - name: List Worker secrets
+        id: worker-secrets
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: secret list --format json
+      - name: Check Worker secrets
+        env:
+          SECRET_LIST: ${{ steps.worker-secrets.outputs.command-output }}
+        run: |
+          # The output is a JSON array of {"name": ..., "type": "secret_text"}. Keep it from the first line that
+          # starts with "[" in case anything else reached stdout.
+          json=$(printf '%s\n' "$SECRET_LIST" | sed -n '/^\[/,$p')
+          if [ -z "$json" ] || ! names=$(printf '%s\n' "$json" | jq -r 'if type == "array" then .[].name else error("not a list") end'); then
+            echo "::error title=Worker secrets::Could not read the output of 'wrangler secret list'. Nothing was migrated or deployed."
+            exit 1
+          fi
+          has() { grep -qxF "$1" <<< "$names"; }
+          if ! has MANAGER_EMAILS; then
+            echo "::error title=MANAGER_EMAILS missing::The Worker has no MANAGER_EMAILS secret, so nobody could open the organisers' door. Add it in Cloudflare (Workers & Pages > teambuilding-skiing > Settings > Variables and Secrets) with type Secret, not Text, or with 'npx wrangler secret put MANAGER_EMAILS', then run Deploy again. Nothing was migrated or deployed."
+            exit 1
+          fi
+          for name in ACCESS_TEAM_DOMAIN ACCESS_AUD; do
+            has "$name" || echo "::warning title=$name missing::The Worker has no $name secret. With AUTH_MODE=access every API request is refused until it is set (type Secret)."
+          done
+          echo "Worker secrets present (names only): $(printf '%s\n' "$names" | paste -sd ',' - | sed 's/,/, /g')"
       - name: Apply D1 migrations
         uses: cloudflare/wrangler-action@v4
         with:

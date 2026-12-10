@@ -44,6 +44,9 @@
     "ALLOWED_EMAIL_DOMAIN": "maptiler.com",
     "PUBLIC_BASE_URL": "https://skiing.maptiler.dev"
   },
+  // Keep plain-text variables added in the Cloudflare dashboard when deploying (without it `wrangler deploy`, also the
+  // one Workers Builds runs, replaces them with the vars above). Values not listed here still belong in Secrets.
+  "keep_vars": true,
 
   "observability": { "enabled": true }
 }

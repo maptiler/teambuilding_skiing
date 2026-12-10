@@ -11,6 +11,7 @@ const wrangler = JSON.parse(wranglerText.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*
   assets: { base_path?: string; run_worker_first: string[]; not_found_handling: string };
   vars: { PUBLIC_BASE_URL: string };
   triggers: { crons: string[] };
+  keep_vars?: boolean;
 };
 
 describe('app base path', () => {
@@ -55,6 +56,12 @@ describe('sign-in return path', () => {
     ]) {
       expect(safeReturnPath(to), JSON.stringify(to)).toBe(APP_ROOT);
     }
+  });
+});
+
+describe('dashboard variables', () => {
+  it('wrangler deploy keeps variables added in the Cloudflare dashboard', () => {
+    expect(wrangler.keep_vars).toBe(true);
   });
 });
 

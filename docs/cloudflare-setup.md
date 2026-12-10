@@ -54,6 +54,15 @@ Set each with `npx wrangler secret put <NAME>` (it prompts for the value; nothin
 Worker does not exist yet, wrangler offers to create it: answer yes; it is an empty placeholder until the first deploy.
 Each `secret put` on a deployed Worker goes live at once.
 
+**Type Secret, never Text.** Every value in the Worker's *Settings → Variables and Secrets* that is not in
+`wrangler.jsonc` (`MANAGER_EMAILS`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `GOOGLE_*`) must have type **Secret**.
+`wrangler secret put` always creates a secret; when adding one in the dashboard, pick *Secret* in the type list, not
+*Text*. A Text variable used to be wiped by the next `wrangler deploy`, because the `vars` in `wrangler.jsonc` replaced
+all plain-text variables: that is how `MANAGER_EMAILS` once vanished and nobody could open the organisers' door.
+`wrangler.jsonc` now sets `"keep_vars": true`, so dashboard Text variables survive a deploy, but these values still go
+in Secrets only. The **Deploy** workflow now stops before migrating or deploying if `MANAGER_EMAILS` is not among the
+Worker's secrets, and warns if `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing (section 7).
+
 | Secret | Needed | Value |
 |---|---|---|
 | `ACCESS_TEAM_DOMAIN` | **yes** (access mode) | `<team>.cloudflareaccess.com` (with or without `https://`) |
@@ -131,12 +140,23 @@ Settings → Environments → `production` (created on the first run if missing)
 - Variable `VITE_MAPTILER_KEY`: the production MapTiler key (section 5).
 
 Merges to `main` are checked by CI. Production deploys run only when someone starts the **Deploy** workflow by hand
-(Actions → Deploy → Run workflow, branch `main`). It runs `npm run check` (which also builds the app), applies the D1
-migrations that are not yet applied, in file order (`wrangler d1 migrations apply holiday-planner --remote`; on a fresh
-database that is `0000` to the latest), then `wrangler deploy`. As an extra guard, add required reviewers to the
-`production` environment (a repository setting). Action logs are public: never print data in them.
+(Actions → Deploy → Run workflow, branch `main`). It runs `npm run check` (which also builds the app), then checks the
+Worker's secrets (`wrangler secret list`, names only, never values): it **stops** with "MANAGER_EMAILS missing" if
+`MANAGER_EMAILS` is not a secret, and prints a warning if `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing. The Google
+secrets are optional and not checked. Next it applies the D1 migrations that are not yet applied, in file order
+(`wrangler d1 migrations apply teambuilding-skiing --remote`; on a fresh database that is `0000` to the latest), then
+`wrangler deploy`. As an extra guard, add required reviewers to the `production` environment (a repository setting).
+Action logs are public: never print data in them.
 
 Worker secrets are not part of the workflow: they are set once with `wrangler secret put` and survive deploys.
+Plain-text dashboard variables survive too, thanks to `"keep_vars": true` in `wrangler.jsonc`, but values not in that
+file belong in Secrets (section 3).
+
+**Cloudflare Workers Builds.** If the Worker is connected to the repository through Cloudflare's Git integration
+(*Workers Builds*), Cloudflare also deploys on every push to `main`, without running the D1 migrations or the secret
+check. New code could then go live before its migrations. The owner may want to turn that automatic deploy off
+(Workers & Pages → `teambuilding-skiing` → Settings → Build: disconnect the repository, or turn off builds for the
+production branch), so production is deployed only through the GitHub **Deploy** workflow.
 
 ## 8. Backups, restore and rollback
 - **D1 Time Travel** (point in time, always on): 7 days on Workers Free, 30 days on Workers Paid.
