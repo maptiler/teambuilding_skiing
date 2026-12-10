@@ -34,6 +34,15 @@ log. Placeholders: `<sheet id>`, `<folder id>`, `<team>`, `<version id>`.
 
 ### Worker secrets (`npx wrangler secret put <NAME>`)
 If wrangler asks to create the Worker because it does not exist yet, answer yes (it is a placeholder until the deploy).
+
+> **Type Secret, never Text.** Every value under the Worker's *Settings → Variables and Secrets* that is not in
+> `wrangler.jsonc` (`MANAGER_EMAILS`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `GOOGLE_*`) must be added with type
+> **Secret**. `wrangler secret put` always does that; in the dashboard pick *Secret* in the type list. A **Text**
+> variable used to be wiped by the next deploy: that is how `MANAGER_EMAILS` vanished once and nobody could open the
+> organisers' door. `wrangler.jsonc` now has `"keep_vars": true`, but secrets are still the only right place for these
+> values, and the **Deploy** workflow now stops before migrating or deploying if `MANAGER_EMAILS` is not a secret
+> (and warns if `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing).
+
 - [ ] **Colleague:** `ACCESS_TEAM_DOMAIN` = `<team>.cloudflareaccess.com`
 - [ ] **Colleague:** `ACCESS_AUD` = the AUD tag
 - [ ] **Owner:** `MANAGER_EMAILS` = `<manager 1>@maptiler.com,<manager 2>@maptiler.com`
@@ -62,7 +71,15 @@ If wrangler asks to create the Worker because it does not exist yet, answer yes 
   `0000`–`0014` in `migrations/`. CI on the last merge is green.
 
 ## 2. Deploy
+Deploy only through the GitHub **Deploy** workflow. Cloudflare's own Git integration (*Workers Builds*) also deploys
+on every push to `main`, but it runs no D1 migrations and no secret check. The owner may want to turn its automatic
+deploy off: Workers & Pages → `teambuilding-skiing` → Settings → Build (disconnect the repository, or turn off builds
+for the production branch).
 - [ ] **Owner:** GitHub → Actions → **Deploy** → *Run workflow*, branch **`main`**.
+- [ ] **Owner:** *Check Worker secrets* passes: it lists the secret names (never values) and stops the run with
+  "MANAGER_EMAILS missing" if the organiser list is not a secret. In that case nothing was migrated or deployed: add
+  `MANAGER_EMAILS` = `<manager 1>@maptiler.com,<manager 2>@maptiler.com` as a **Secret** and run Deploy again. A
+  warning about `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` means every API request will be refused until it is set.
 - [ ] **Owner:** the run is green. In the log: *Apply D1 migrations* lists `0000_init.sql` to `0014_meal_shopping_text.sql`,
   applied in that order to the empty database (all additive); *Deploy Worker* shows the custom domain `skiing.maptiler.dev` and the two
   cron triggers (`0 3 * * 1`, `0 * * * *`).
