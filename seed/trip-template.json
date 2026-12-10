@@ -115,6 +115,15 @@
       "ladiesOnly": false
     },
     {
+      "id": "madlain",
+      "name": "Madlain",
+      "building": "Altbau",
+      "floor": "up",
+      "beds": 2,
+      "extraBeds": 0,
+      "ladiesOnly": false
+    },
+    {
       "id": "ajuz",
       "name": "Ajuz",
       "building": "Altbau",

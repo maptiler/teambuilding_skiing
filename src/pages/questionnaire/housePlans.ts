@@ -1,6 +1,5 @@
 // Floor plans of the house in Scuol (from the house's room plan) and where each bookable room sits on them.
 // Areas are percentages of the image: [left, top, width, height]. Room ids match seed/trip-template.json.
-// "Madlain" is private and not bookable, so it has no area.
 import altbauGround from '../../assets/plans/altbau-ground.png';
 import altbauUp from '../../assets/plans/altbau-up.png';
 import neubauGround from '../../assets/plans/neubau-ground.png';
@@ -28,6 +27,12 @@ export const FLOOR_PLANS: Record<string, FloorPlan> = {
   },
   'Altbau|up': {
     src: altbauUp, width: 485, height: 463,
-    areas: { arina: [25.2, 18.4, 18.6, 22.7], ajuz: [57.3, 18.4, 32.4, 35.6], jon: [14.8, 50.1, 15.7, 30.9], lischana: [52.6, 56.2, 38.1, 40] },
+    areas: {
+      arina: [25.2, 18.4, 18.6, 22.7],
+      ajuz: [57.3, 18.4, 32.4, 35.6],
+      jon: [14.8, 50.1, 15.7, 30.9],
+      madlain: [31, 52.5, 21, 29],
+      lischana: [52.6, 56.2, 38.1, 40],
+    },
   },
 };

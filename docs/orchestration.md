@@ -84,7 +84,7 @@ Kept outside git, in the main checkout only: the presentation, reference images 
 - **Vehicles**: two passenger vans with 2 + 3 + 3 seats; one cargo van with 2 + 3 seats and a large cargo area (a
   new vehicle type); every car 2 + 2.
 - **Kitchen**: everyone going takes one cooking and one cleaning shift. The template has enough places for every bed
-  (56 / 56 for 49 beds); places are view-only for managers.
+  (56 / 56 for 51 beds); places are view-only for managers.
 - **Chefs**: step 1, during registration, the chef gives the dish a name and adds a recipe link or types the recipe
   (servings optional). A chef cannot submit without a recipe. Menu and recipe are one thing. Step 2, after
   registration closes, the manager works from Shopping, which lists per meal the chef, what the chef submitted and the
