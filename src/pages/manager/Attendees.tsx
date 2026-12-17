@@ -5,6 +5,7 @@ import { withoutRestrictions } from '../../../shared/constants';
 import type { AttendeeRow, AttendeeStatus } from '../../../shared/types';
 import { useAttendees } from '../../api/hooks';
 import { SortableTh } from '../../components/SortableTh';
+import { EditAttendance } from './EditAttendance';
 import { ATTENDEE_COLUMNS, sortAttendees, type AttendeeColumn, type SortDir } from '../../lib/attendeeSort';
 
 const FILTERS = ['all', 'registered', 'inProgress', 'notGoing'] as const;
@@ -23,6 +24,8 @@ export function Attendees() {
   const list = useAttendees();
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<{ col: AttendeeColumn; dir: SortDir }>({ col: 'name', dir: 'asc' });
+  // Whose answers the manager is changing (the edit dialog is open while set).
+  const [editing, setEditing] = useState<AttendeeRow | null>(null);
   if (!list.data) return null;
   const sortBy = (col: AttendeeColumn) => setSort((s) => ({ col, dir: s.col === col && s.dir === 'asc' ? 'desc' : 'asc' }));
   const rows = list.data;
@@ -53,6 +56,7 @@ export function Attendees() {
               <tr>
                 {/* Every title sorts by its column (a button, so the keyboard works too); again reverses. */}
                 {ATTENDEE_COLUMNS.map((col) => <SortableTh key={col} label={t(COLUMN_TITLE[col])} on={sort.col === col} dir={sort.dir} onSort={() => sortBy(col)} />)}
+                <th><span className="visually-hidden">{t('m.attActions')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -76,12 +80,16 @@ export function Attendees() {
                       <td className="small attendee-diet" title={diet(t, r) || undefined}>{diet(t, r) || '—'}</td>
                     </>
                   )}
+                  <td className="text-end">
+                    <Button size="sm" variant="outline-primary" aria-label={t('m.attEditLabel', { name: r.name })} onClick={() => setEditing(r)}>{t('m.attEdit')}</Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </Table>
         )}
       </Card>
+      <EditAttendance email={editing?.email ?? null} name={editing?.name ?? ''} onHide={() => setEditing(null)} />
     </Stack>
   );
 }

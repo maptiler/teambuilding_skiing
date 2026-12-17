@@ -93,6 +93,21 @@ export function useSyncExcel() {
   });
 }
 export const useAttendees = () => useQuery({ queryKey: ['m', 'attendees'], queryFn: () => api<AttendeeRow[]>('/manager/attendees') });
+/** Everyone's answers, for a manager changing someone's attendance (loaded when the dialog opens). */
+export const useManagerParticipants = (enabled = true) =>
+  useQuery({ queryKey: ['m', 'participants'], queryFn: () => api<Participant[]>('/manager/participants'), enabled });
+/**
+ * A manager changes someone's answers. Not going frees their bed, shifts, seats and own car, and an own car or a start
+ * place changes the starting places, so everything is reloaded afterwards.
+ */
+export function useManagerSaveParticipant() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ email, patch }: { email: string; patch: ParticipantPatch }) =>
+      api<Participant>(`/manager/participants/${encodeURIComponent(email)}`, { method: 'PATCH', body: patch }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
 export const useEmployees = () => useQuery({ queryKey: ['m', 'employees'], queryFn: () => api<EmployeeRow[]>('/manager/employees') });
 
 /** Clear the whole imported invite list (answers already given stay). */
